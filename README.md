@@ -335,11 +335,13 @@ limits: {overload_budget_pct_h: 50}
 - Los resultados van en `results_dir(nombre)`: `results/<la misma subcarpeta>/<nombre>/`. Si solo existe la carpeta plana antigua `results/<nombre>/`, devuelve esa. No se construye la ruta a mano.
 
 **Crear un escenario nuevo:** para un caso principal, copia uno del mismo año y cambia `scenario.name`, `network.folder`, los CSV de `profiles`, `pv.buses` y `battery.candidate_buses`. Para una variante, crea en `<año>/sensibilidades/` un YAML con `hereda`, `scenario.name` y solo lo que cambia.
-## Papers
 
-This repository contains the code of two companion papers:
+## Paper
 
-- **Article 1** — "How far can distributed flexibility replace reinforcement? A power-flow-validated planning methodology and its impact on flexible-access hosting capacity", submitted to Electric Power Systems Research. Code: `src/` (planning model), `scripts/articulo/`, `scripts/revision/`, `scripts/analisis/` and `scripts/datos/`, with scenarios in `config/` and networks in `networks/`. Release: `v1.0-epsr`.
-- **Article 2** — "How long can local flexibility markets defer reinforcement? Reliability, market power and product design in distribution planning", submitted to Energy. Code: `scripts/articulo2/` (Supplementary Section S10 maps each script to its outputs). Release: `art2-energy-v1`.
+This repository contains the code of the manuscript "How long can local flexibility markets defer reinforcement? Reliability, market power and product design in distribution planning", submitted to Energy. Release: `art2-energy-v1`.
+
+- `scripts/articulo2/`: the code of the article; Supplementary Section S10 of the manuscript maps each script to its outputs.
+- `src/` (planning model), `scripts/datos/`, `scripts/revision/`, `config/` and `networks/`: the code and data that build the benchmark network and the 2025–2050 demand scenarios described in Section 4.1 of the manuscript.
+- `scripts/articulo/` and `scripts/analisis/`: other analyses of the same project.
 
 Result files are not stored in the repository; the scripts regenerate them. Licence: MIT.
