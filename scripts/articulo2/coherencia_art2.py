@@ -22,6 +22,8 @@ import pandas as pd
 
 OUT = Path("results/articulo2")
 Z1, Z1AG, Z1T23 = "tray2_2c_va_ac_n2000", "tray2_2c_va_ac_th1_agrresve_uno_n2000", "tray2_2c_va_ac_th0.667_agrresve_uno_n2000"
+# §5.4–5.5 (tanda_pasos.sh): los casos que se comparan compran en pasos (--compra pasos)
+Z1P, Z1AGP, Z1T23P = "tray2_2c_va_ac_pasos_n2000", "tray2_2c_va_ac_th1_agrresve_uno_pasos_n2000", "tray2_2c_va_ac_th0.667_agrresve_uno_pasos_n2000"
 Z1FIJA, Z2, Z2AG, Z2FIJA = "tray2_2c_ac_n2000", "tray2_z2_2c_va_ws_ac_n2000", "tray2_z2_2c_va_ws_ac_th1_agrresve_uno_n2000", "tray2_z2_2c_ws_ac_n2000"
 SEMILLAS = (Z1, "tray2_2c_va_ac_s2027_n2000", "tray2_2c_va_ac_s2028_n2000", "tray2_2c_va_ac_s2029_n2000")
 PS = (0.70, 0.75, 0.80, 0.85, 0.90, 0.95)
@@ -101,6 +103,17 @@ def guion(v: list) -> str:
 
 def rango(a: float, b: float, f=lambda x: r(x)) -> str:
     return f"{f(a)}--{f(b)}"
+
+
+def sin_rev(t: str) -> str:
+    """Quita la marca de revisión \\rev{...} (texto en azul) y deja su contenido."""
+    while (i := t.find("\\rev{")) >= 0:
+        n, k = 1, i + 5
+        while n and k < len(t):
+            n += (t[k] == "{") - (t[k] == "}")
+            k += 1
+        t = t[:i] + t[i + 5:k - 1] + t[k:]
+    return t
 
 
 # ------------------------------------------------------------------ comprobaciones
@@ -239,52 +252,45 @@ def comprobaciones():
         lambda: ["$c\\geq\\SI{10}{\\keur/MWh}$" if precio(Z1, 10, 10, 0.0).politica == "adelanta" and precio(Z1, 23, 0, 0.0).politica == "adelanta"
                  and all(precio(Z1, c, k, p).politica == "sigue" for c, k in ((3, 10), (10, 10), (23, 0)) for p in (0.8, 0.9)) else "POLITICA"])
 
-    # §5.4 poder de mercado
-    add("5.4-ag-P", "§5.4", "coverage falls to {} in 2030 and {} in 2032", lambda: [r(P(Z1AG, 2030)), r(P(Z1AG, 2032))])
-    add("5.4-ag-curva", "§5.4", "defers the reinforcement by one year\nfor $p_{{\\min}}=0.70$--0.90 and none at {}",
-        lambda: ["0.95" if guion(curva(Z1AG)) == "1/1/1/1/1/0" else "CURVA " + guion(curva(Z1AG))])
-    add("5.4-ag-m", "§5.4", "the DSO share is {} in 2031 and {} in 2034. (Its value of {} in 2030",
-        lambda: [r(M(Z1AG, 2031)), r(M(Z1AG, 2034)), r(M(Z1AG, 2030))])
-    add("5.4-ag-plan", "§5.4", "worth \\SI{{{}}}{{\\keur}}, against\n\\SI{{{}}}{{\\keur}} with independent providers",
-        lambda: [r(precio(Z1AG, 3, 10, 0.7).beneficio_med_keur, 1), r(precio(Z1, 3, 10, 0.7).beneficio_med_keur, 1)])
-    add("5.4-t23", "§5.4", "barely affects coverage ({} in 2032\nagainst {}) and the deferral ({} years",
-        lambda: [r(P(Z1T23, 2032)), r(P(Z1, 2032)), guion(curva(Z1T23))])
-    add("5.4-t23-m", "§5.4", "the\nDSO share falls to {} in 2030 and {} in 2031--2033, against {} with independent providers",
-        lambda: [r(M(Z1T23, 2030)), rango(min(M(Z1T23, t) for t in (2031, 2032, 2033)), max(M(Z1T23, t) for t in (2031, 2032, 2033))),
-                 rango(min(M(Z1, t) for t in (2031, 2032, 2033)), max(M(Z1, t) for t in (2031, 2032, 2033)))])
-    add("5.4-uni", "§5.4", "$m_t$ is {} against {} in 2030 and {} against {} in 2034, and from 2031 coverage is also\nhigher ({} against {} in 2032)",
-        lambda: [r(M(Z1, 2030)), r(M(Z1, 2030, regla=UNI)), r(M(Z1, 2034)), r(M(Z1, 2034, regla=UNI)), r(P(Z1, 2032)), r(P(Z1, 2032, regla=UNI))])
-    add("5.4-uni-curva", "§5.4", "the\nuniform curve is one year shorter at $p_{{\\min}}=0.75$ and {}",
-        lambda: ["0.90" if [b - a for a, b in zip(curva(Z1, regla=UNI), curva(Z1))] == [0, 1, 0, 0, 1, 0] else
-                 "DIF " + guion([b - a for a, b in zip(curva(Z1, regla=UNI), curva(Z1))])])
+    # §5.4 poder de mercado (compra en pasos)
+    A3 = (2031, 2032, 2033)
+    IGUAL = {True: "same", False: "DISTINTO"}
+    CASOS_T4 = ((Z1AGP, False), (Z1AGP, True), (Z1P, False))
+    add("5.4-ind-pasos", "§5.4", "independent providers reach {} years at $\\pmin=0.90$ and {} at 0.95, against {} and {} with whole blocks",
+        lambda: [{2: "two", 3: "three", 4: "four"}[int(v)] for v in (*curva(Z1P)[4:], *curva(Z1)[4:])])
+    add("5.4-ag-P", "§5.4", "coverage under PAB hardly moves ({} in 2032 against {} with independent providers)",
+        lambda: [r(P(Z1AGP, 2032)), r(P(Z1P, 2032))])
+    add("5.4-ag-curva", "§5.4", "the deferral is the {} for every $\\pmin$ between 0.70 and 0.95", lambda: [IGUAL[curva(Z1AGP) == curva(Z1P)]])
+    add("5.4-ag-m", "§5.4", "falls to {} in 2031, {} in 2032 and {} in 2033, against {}, {} and {}",
+        lambda: [r(M(c, t)) for c in (Z1AGP, Z1P) for t in A3])
+    add("5.4-ag-plan", "§5.4", "is worth {}~\\keur, less than half of the {}~\\keur",
+        lambda: [r(precio(c, 3, 10, 0.7).beneficio_med_keur, 1) for c in (Z1AGP, Z1P)])
+    add("5.4-ag-bloques", "§5.4", "the same aggregator cuts coverage in 2032 to {} and the deferral to {} year",
+        lambda: [r(P(Z1AG, 2032)), {1: "one"}.get(int(curva(Z1AG)[0]), "OTRO")])
+    add("5.4-ag-uni", "§5.4", "the deferral falls to {} year for $\\pmin\\le0.90$ even when buying in steps",
+        lambda: ["one" if set(map(int, curva(Z1AGP, regla=UNI)[:5])) == {1} else guion(curva(Z1AGP, regla=UNI))])
+    add("5.4-t23-m", "§5.4", "the DSO share is {} in 2031--2033: a secret reserve recovers part of the value, but well below the {}",
+        lambda: [rango(min(M(c, t) for t in A3), max(M(c, t) for t in A3)) for c in (Z1T23P, Z1P)])
+    add("5.4-uni", "§5.4", "$m_t$ is {} against {} in 2030", lambda: [r(M(Z1P, 2030)), r(M(Z1P, 2030, regla=UNI))])
 
-    # §5.5 batería
-    add("5.5-cartera", "§5.5", "it enters the portfolio in at most\n{}\\% of the draws and changes $P_t(\\text{{cover}})$ by at most {}",
-        lambda: [pct(max(resumen(Z1, t, True, "p_bat_en_cartera") for t in range(2029, 2038)), 1),
-                 r(max(abs(P(Z1, t, True) - P(Z1, t)) for t in range(2029, 2038)), 3)])
-    add("5.5-P", "§5.5", "coverage returns to {} in 2031 and {}\nin 2032", lambda: [r(P(Z1AG, 2031, True)), r(P(Z1AG, 2032, True))])
-    add("5.5-curva", "§5.5", "the deferral triples from one to {} years at $p_{{\\min}}=0.90$",
-        lambda: [{3: "three", 2: "two", 4: "four"}[int(curva(Z1AG, True)[4])] if int(curva(Z1AG)[4]) == 1 else "NO-UNO"])
-    add("5.5-m", "§5.5", "rises\nfrom {} to {}",
-        lambda: [rango(min(M(Z1AG, t) for t in (2031, 2032, 2033)), max(M(Z1AG, t) for t in (2031, 2032, 2033))),
-                 rango(min(M(Z1AG, t, True) for t in (2031, 2032, 2033)), max(M(Z1AG, t, True) for t in (2031, 2032, 2033)))])
-    add("5.5-plan", "§5.5", "is worth \\SI{{{}}}{{\\keur}} instead of \\SI{{{}}}{{\\keur}}, and the price of reliability falls from {} to\n\\SI{{{}}}{{\\keur}}; at 0.9 the plan is worth as much as with independent providers ({} against \\SI{{{}}}{{\\keur}})",
-        lambda: [r(precio(Z1AG, 3, 10, 0.7, True).beneficio_med_keur, 1), r(precio(Z1AG, 3, 10, 0.7).beneficio_med_keur, 1),
-                 r(precio(Z1AG, 3, 10, 0.7).precio_fiabilidad_keur, 1), r(precio(Z1AG, 3, 10, 0.7, True).precio_fiabilidad_keur, 1),
-                 r(precio(Z1AG, 3, 10, 0.9, True).beneficio_med_keur, 1), r(precio(Z1, 3, 10, 0.9).beneficio_med_keur, 1)])
-    add("5.5-2034", "§5.5", "by 2034 the DSO share with the\nbattery is back to {}", lambda: [r(M(Z1AG, 2034, True))])
-    add("5.5-tab-P", "§5.5 Tabla 6", "$P(\\text{{cover}})$, 2031 / 2032 / 2033 & {} & {} & {}",
-        lambda: [" / ".join(r(P(c, t, b)) for t in (2031, 2032, 2033)) for c, b in ((Z1AG, False), (Z1AG, True), (Z1, False))])
-    add("5.5-tab-m", "§5.5 Tabla 6", "Median $m_t$, 2031 / 2032 / 2033 & {} & {} & {}",
-        lambda: [" / ".join(r(M(c, t, b)) for t in (2031, 2032, 2033)) for c, b in ((Z1AG, False), (Z1AG, True), (Z1, False))])
-    add("5.5-tab-anios", "§5.5 Tabla 6", "Years of deferral, $p_{{\\min}}=0.70$ / 0.90 & {} & {} & {}",
-        lambda: [f"{int(curva(c, b)[0])} / {int(curva(c, b)[4])}" for c, b in ((Z1AG, False), (Z1AG, True), (Z1, False))])
-    add("5.5-tab-plan", "§5.5 Tabla 6", "Best plan (\\keur), $P_{{\\mathrm{{joint}}}}\\geq0.7$ / 0.9 & {} & {} & {}",
-        lambda: [f"{r(precio(c, 3, 10, 0.7, b).beneficio_med_keur, 1)} / {r(precio(c, 3, 10, 0.9, b).beneficio_med_keur, 1)}"
-                 for c, b in ((Z1AG, False), (Z1AG, True), (Z1, False))])
-    add("5.5-tab-precio", "§5.5 Tabla 6", "Price of reliability (\\keur), 0.7 / 0.9 & {} & {} & {}",
-        lambda: [f"{r(precio(c, 3, 10, 0.7, b).precio_fiabilidad_keur, 1)} / {r(precio(c, 3, 10, 0.9, b).precio_fiabilidad_keur, 1)}"
-                 for c, b in ((Z1AG, False), (Z1AG, True), (Z1, False))])
+    # §5.5 batería (compra en pasos)
+    add("5.5-cartera", "§5.5", "it enters the portfolio in at most {}\\% of the draws",
+        lambda: [pct(max(resumen(Z1P, t, True, "p_bat_en_cartera") for t in range(2029, 2038)), 1)])
+    add("5.5-m", "§5.5", "The DSO share returns to {} in 2031 and {} in 2032", lambda: [r(M(Z1AGP, t, True)) for t in (2031, 2032)])
+    add("5.5-plan", "§5.5", "is worth {}~\\keur{{}} instead of {}~\\keur, {}\\% of its value with independent providers",
+        lambda: [r(precio(Z1AGP, 3, 10, 0.7, True).beneficio_med_keur, 1), r(precio(Z1AGP, 3, 10, 0.7).beneficio_med_keur, 1),
+                 pct(precio(Z1AGP, 3, 10, 0.7, True).beneficio_med_keur / precio(Z1P, 3, 10, 0.7).beneficio_med_keur)])
+    add("5.5-2034", "§5.5", "the median DSO share drops to {} in 2033 and {} in 2034", lambda: [r(M(Z1AGP, t, True)) for t in (2033, 2034)])
+    add("5.5-tab-P", "§5.5 Tabla 4", "$P$(cover), 2031 / 2032 / 2033 & {} & {} & {}",
+        lambda: [" / ".join(r(P(c, t, b)) for t in A3) for c, b in CASOS_T4])
+    add("5.5-tab-m", "§5.5 Tabla 4", "Median $m_t$, 2031 / 2032 / 2033 & {} & {} & {}",
+        lambda: [" / ".join(r(M(c, t, b)) for t in A3) for c, b in CASOS_T4])
+    add("5.5-tab-anios", "§5.5 Tabla 4", "Years of deferral, $\\pmin=0.70$ / 0.90 & {} & {} & {}",
+        lambda: [f"{int(curva(c, b)[0])} / {int(curva(c, b)[4])}" for c, b in CASOS_T4])
+    add("5.5-tab-plan", "§5.5 Tabla 4", "Best plan (\\keur), $\\Pjoint\\ge0.7$ / 0.9 & {} & {} & {}",
+        lambda: [f"{r(precio(c, 3, 10, 0.7, b).beneficio_med_keur, 1)} / {r(precio(c, 3, 10, 0.9, b).beneficio_med_keur, 1)}" for c, b in CASOS_T4])
+    add("5.5-tab-precio", "§5.5 Tabla 4", "Price of reliability (\\keur), 0.7 / 0.9 & {} & {} & {}",
+        lambda: [f"{r(precio(c, 3, 10, 0.7, b).precio_fiabilidad_keur, 1)} / {r(precio(c, 3, 10, 0.9, b).precio_fiabilidad_keur, 1)}" for c, b in CASOS_T4])
 
     # §5.6 zona 2
     add("5.6-nec", "§5.6", "the need appears in 2031 in {}\\% of the draws and in 2032 in {}\\%",
@@ -358,7 +364,7 @@ def main() -> None:
     ap.add_argument("--tex", default="paper/articulo2", help="carpeta con los .tex del manuscrito")
     a = ap.parse_args()
     texs = sorted(Path(a.tex).glob("*.tex")) if Path(a.tex).exists() else []
-    texto = re.sub(r"\s+", " ", " ".join(f.read_text(encoding="utf-8") for f in texs))
+    texto = re.sub(r"\s+", " ", sin_rev(" ".join(f.read_text(encoding="utf-8") for f in texs)))
     print(f"Texto: {len(texs)} ficheros .tex en {a.tex}" if texs else f"Sin .tex en {a.tex}: solo se recalculan las cifras")
     filas = []
     for i, sec, plantilla, f in comprobaciones():

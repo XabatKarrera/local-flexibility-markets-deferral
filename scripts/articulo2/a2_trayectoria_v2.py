@@ -166,6 +166,31 @@ def pago(of: list[S.Oferta], acc: dict, V: float, regla: str) -> float:
     return sum(x * S.util(by[i], V) * pm for i, x in acc.items())
 
 
+COMPRA = "bloques"      # --compra: "bloques" (bloques enteros) o "pasos" (ampliación gradual sin pasar del techo)
+PASO = 0.05             # con --compra pasos, fracción del bloque que se añade en cada paso
+
+
+def _ampliar_pasos(of, V, techo, regla, ev, U, a_bat, dur_bat, objetivo, acc, cache):
+    """Amplía la cartera por orden de mérito en pasos de PASO·bloque (los indivisibles, enteros) hasta llegar al
+    objetivo de entrega. Un paso que lleve el pago por encima del techo no se da y se prueba la oferta siguiente:
+    si el objetivo no cabe en el techo, la distribuidora se queda con lo que sí cabe, no sin mercado."""
+    pe, pt = p_entrega(of, acc, ev, U, a_bat, dur_bat, cache)
+    extra = 0
+    elig = sorted([o for o in of if S.precio_firme(o, V) <= techo / V * (1 + 1e-9)], key=lambda o: S.precio_firme(o, V))
+    for o in elig:
+        ampliada = False
+        while pe < objetivo and acc.get(o.id, 0.0) < 1 - 1e-9:
+            nueva = {**acc, o.id: min(1.0, acc.get(o.id, 0.0) + PASO) if o.divisible else 1.0}
+            if pago(of, nueva, V, regla) > techo * (1 + 1e-9):
+                break
+            acc, ampliada = nueva, True
+            pe, pt = p_entrega(of, acc, ev, U, a_bat, dur_bat, cache)
+        extra += ampliada
+        if pe >= objetivo:
+            break
+    return acc, pe, pt, extra
+
+
 def _procurar1(of, V, techo, regla, ev, U, a_bat, dur_bat, objetivo):
     """Cierre de mínimo coste y, si no llega al objetivo de entrega, añade ofertas por orden de mérito
     (completando primero las aceptadas en parte) hasta llegar; si el pago pasa del techo, no se cubre."""
@@ -176,7 +201,9 @@ def _procurar1(of, V, techo, regla, ev, U, a_bat, dur_bat, objetivo):
     cache: dict = {}
     pe, pt = p_entrega(of, acc, ev, U, a_bat, dur_bat, cache)
     extra = 0
-    if pe < objetivo:
+    if COMPRA == "pasos":
+        acc, pe, pt, extra = _ampliar_pasos(of, V, techo, regla, ev, U, a_bat, dur_bat, objetivo, acc, cache)
+    elif pe < objetivo:
         elig = sorted([o for o in of if S.precio_firme(o, V) <= techo / V * (1 + 1e-9)],
                       key=lambda o: S.precio_firme(o, V))
         for o in elig:
@@ -328,6 +355,9 @@ def main() -> None:
     ap.add_argument("--semilla", type=int, default=MC.SEMILLA)
     ap.add_argument("--agrupar", default="")
     ap.add_argument("--un-agregador", action="store_true")
+    ap.add_argument("--compra", choices=["bloques", "pasos"], default="bloques",
+                    help="cómo se amplía la cartera hasta el objetivo de entrega: bloques enteros, y sin mercado si el "
+                         "pago pasa del techo (original), o pasos del 5 %% del bloque sin pasar nunca del techo (_pasos)")
     a = ap.parse_args()
 
     anios = list(range(int(a.anios.split("-")[0]), int(a.anios.split("-")[1]) + 1))
@@ -336,9 +366,10 @@ def main() -> None:
     if a.agrupar:
         MC.AGRUPAR = frozenset(x.strip().upper() for x in a.agrupar.split(","))
         MC.UN_AGREGADOR = a.un_agregador
-    global ZONA, DOS_CARTERAS
+    global ZONA, DOS_CARTERAS, COMPRA
     ZONA = a.zona
     DOS_CARTERAS = a.dos_carteras
+    COMPRA = a.compra
     if a.zona == "z2":
         import a2_zona2 as Z2
         T.PROV_2030, T.PROV_2050, T.RESERVA = Z2.PROV_Z2[2030], Z2.PROV_Z2[2050], Z2.RESERVA_Z2
@@ -351,7 +382,7 @@ def main() -> None:
            + (f"_lam{a.lambda_reserva:g}" if a.lambda_reserva != 1 else "") + ("_batestr" if a.bat_estrategica else "")
            + (f"_c{a.contrato_anios}v{a.valor_residual:g}" if a.contrato_anios else "")
            + (f"_obj{a.objetivo_entrega:g}" if a.objetivo_entrega != 0.95 else "")
-           + (f"_n{a.n}" if a.n != 400 else "") + (f"_dur{a.dur_bat}" if a.dur_bat != 2 else "")
+           + ("_pasos" if a.compra == "pasos" else "") + (f"_n{a.n}" if a.n != 400 else "") + (f"_dur{a.dur_bat}" if a.dur_bat != 2 else "")
            + (f"_abat{a.a_bat.replace(',', '-')}" if a.a_bat != "0.95,0.99" else "")
            + (f"_rho{a.rho_max:g}" if a.rho_max != 0.3 else ""))
     print(f"Opciones → sufijo tray2{suf}")

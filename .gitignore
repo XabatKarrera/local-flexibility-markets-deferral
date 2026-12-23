@@ -52,3 +52,8 @@ articulo2_overleaf.zip
 bibliografia/
 envio_segan/
 envio_segan.zip
+
+# --- Entrada de tanda_pasos.sh: la reserva R(t) sí se versiona ---
+!results/articulo2/
+results/articulo2/*
+!results/articulo2/reserva_van.csv

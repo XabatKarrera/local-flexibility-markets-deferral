@@ -11,6 +11,6 @@
   ],
   "license": "MIT",
   "keywords": ["local flexibility markets", "reinforcement deferral", "distribution network planning", "reliability", "market power", "battery energy storage"],
-  "version": "art2-energy-v1",
+  "version": "art2-energy-v2",
   "access_right": "open"
 }

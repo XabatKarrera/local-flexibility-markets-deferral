@@ -23,6 +23,9 @@ import pandas as pd  # noqa: E402
 OUT = Path("results/articulo2")
 FIG = OUT / "figuras"
 MM = 1 / 25.4
+# Poder de mercado (Figs. 5b y 6): a2_trayectoria_v2.py con --compra pasos en todos los casos que se comparan
+IND_P, T23_P, AG_P = ("tray2_2c_va_ac_pasos_n2000", "tray2_2c_va_ac_th0.667_agrresve_uno_pasos_n2000",
+                      "tray2_2c_va_ac_th1_agrresve_uno_pasos_n2000")
 Z1C, Z2C = "tray2_2c_va_ac_n2000", "tray2_z2_2c_va_ws_ac_n2000"   # v5
 C = {"b": "#257de0", "o": "#f47230", "a": "#00b894", "y": "#f2a600", "g": "#7a7a7a"}   # paleta validada
 plt.rcParams.update({"font.size": 8, "axes.titlesize": 8, "axes.labelsize": 8, "legend.fontsize": 7,
@@ -165,15 +168,15 @@ def g_precio(caso: str, bat: bool, c: float, kf: float) -> pd.DataFrame | None:
 
 
 def fig5() -> None:
-    Z1, AG = "tray2_2c_va_ac_n2000", "tray2_2c_va_ac_th1_agrresve_uno_n2000"
+    Z1, IND, AG = "tray2_2c_va_ac_n2000", IND_P, AG_P
     paneles = (
         ("(a) Cost of failure",
          [(Z1, False, 3, 10, "c = 3 k€/MWh, $K_f$ = 10 k€", C["b"], "-o", 5),
           (Z1, False, 10, 10, "c = 10 k€/MWh, $K_f$ = 10 k€", C["b"], ":^", None),
           (Z1, False, 23, 0, "c = 23 k€/MWh (VoLL), $K_f$ = 0", C["b"], "--s", -10)]),
         ("(b) Market structure",
-         [(Z1, False, 3, 10, "Independent", C["b"], "-o", 5),
-          (AG, False, 3, 10, "Aggr. θ = 1", C["o"], "-s", 5),
+         [(IND, False, 3, 10, "Independent", C["b"], "-o", 5),
+          (AG, False, 3, 10, "Aggr. θ = 1", C["o"], "-s", -10),
           (AG, True, 3, 10, "Aggr. θ = 1 + battery", C["a"], "--D", -10)]))
     fig, axs = plt.subplots(1, 2, figsize=(140 * MM, 62 * MM), sharey=True)
     filas = []
@@ -192,7 +195,7 @@ def fig5() -> None:
                 if dy is None or not nuevo or any(abs(x - a) < 0.03 and abs(y - b) < 5 and t == k for a, b, k in puestos):
                     continue
                 puestos.append((x, y, t))
-                ax.annotate(f"\u2019{t % 100:02d}", (x, y), textcoords="offset points", xytext=(0, dy), ha="center",
+                ax.annotate(f"\u2019{t % 100:02d}", (x, y), textcoords="offset points", xytext=(9, 0) if ax is axs[1] and dy > 0 and x >= 0.9 else (0, dy), ha="center",
                             fontsize=5.5, color="#444444")
             filas.append(p.assign(panel=tit[:3], serie=lab))
         ax.set_xlabel("Required joint reliability of the plan")
@@ -202,6 +205,7 @@ def fig5() -> None:
     axs[1].text(0.98, 0.98, "labels: reinforcement year", transform=axs[1].transAxes, ha="right", va="top",
                 fontsize=5.5, color="#555555")
     axs[0].set_ylim(0, 125)
+    axs[1].set_xlim(-0.05, 1.04)
     fig.subplots_adjust(wspace=0.15)
     guardar(fig, 5, pd.concat(filas)[["panel", "serie", "p_min_conjunta", "T_plan", "anios_aplazamiento", "politica",
                                       "beneficio_med_keur", "precio_fiabilidad_keur", "p_conjunta_T"]])
@@ -209,14 +213,14 @@ def fig5() -> None:
 
 # ---------------------------------------------------------------- Fig. 6
 def fig6() -> None:
-    IND, AG = "tray2_2c_va_ac_n2000", "tray2_2c_va_ac_th1_agrresve_uno_n2000"
-    T23 = "tray2_2c_va_ac_th0.667_agrresve_uno_n2000"
+    IND, T23, AG, AG_B = IND_P, T23_P, AG_P, "tray2_2c_va_ac_th1_agrresve_uno_n2000"
     #        etiqueta (común a los dos paneles), caso, batería, regla, color, estilo, en (a), en (b)
     S_ = [("Independent providers", IND, False, "pay_as_bid", C["b"], "-o", True, True),
           ("Independent providers, uniform pricing", IND, False, "uniforme", C["b"], "--o", False, True),
           ("Aggregator θ = 2/3", T23, False, "pay_as_bid", C["y"], ":^", True, True),
           ("Aggregator θ = 1", AG, False, "pay_as_bid", C["o"], "-s", True, True),
-          ("Aggregator θ = 1 + battery", AG, True, "pay_as_bid", C["a"], "--D", True, True)]
+          ("Aggregator θ = 1 + battery", AG, True, "pay_as_bid", C["a"], "--D", True, True),
+          ("Aggregator θ = 1, whole blocks", AG_B, False, "pay_as_bid", C["g"], ":s", True, False)]
     fig, (ax, bx) = plt.subplots(1, 2, figsize=(140 * MM, 66 * MM))
     filas = []
     for lab, caso, bat, rg, col, st, en_a, en_b in S_:
@@ -233,13 +237,15 @@ def fig6() -> None:
         filas.append(a.assign(serie=lab, regla=rg))
     ax.set_ylabel("P(need covered)")
     ax.set_title("(a) Coverage", loc="left")
-    bx.set_ylabel("DSO share of deferral value $m$ (median)")
+    bx.set_ylabel("DSO share $m$ (median)")
     bx.set_title("(b) Value retained by the DSO", loc="left")
     for x in (ax, bx):
         x.set_xlabel("Year")
         x.set_ylim(0, 1.02)
     ax.set_xticks(range(2029, 2038, 2))
-    h, l = bx.get_legend_handles_labels()                             # (b) contiene las cinco series
+    h, l = bx.get_legend_handles_labels()                             # (b) contiene las series de compra en pasos
+    h2, l2 = ax.get_legend_handles_labels()
+    h, l = h + h2[-1:], l + l2[-1:]                                   # y (a), además, la de bloques enteros
     fig.legend(h, l, frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.04), fontsize=6.5)
     fig.subplots_adjust(wspace=0.32)
     guardar(fig, 6, pd.concat(filas)[["serie", "regla", "anio", "p", "lo", "hi", "m", "V"]])
